@@ -85,18 +85,60 @@
 
     {% if view.phase == 'battle' %}
         {# ---------- battle ---------- #}
-        <p class="text-center text-sm font-extrabold {{ view.myTurn ? 'text-sage-600' : 'text-warmgray-400' }}">
-            {{ (view.myTurn ? 'battleships.your_turn' : 'battleships.opponent_turn')|trans }}
-        </p>
+        {% set shot = view.lastShot %}
+        <div class="flex min-h-10 flex-col items-center justify-center gap-1.5">
+            {% if shot %}
+                {% set ship = shot.shape ? ('battleships.shape.' ~ shot.shape)|trans : '' %}
+                {% set key = 'battleships.shot.' ~ (shot.mine ? 'mine' : 'theirs') ~ '.' ~ shot.result %}
+                {% set tone = {
+                    miss: 'bg-softblue-50 text-softblue-700',
+                    hit: 'bg-terracotta-50 text-terracotta-700',
+                    sunk: 'bg-terracotta-500 text-white text-base shadow-lifted',
+                }[shot.result] %}
+                {# keyed by the shot number: every new shot swaps the node and replays the pop #}
+                <p id="shot-{{ shot.n }}"
+                   class="anim-pop rounded-xl px-3 py-1.5 text-sm font-extrabold shadow-soft {{ tone }}">
+                    {{ key|trans({'%player%': shot.opponent, '%ship%': ship}) }}
+                </p>
+            {% endif %}
+            {% if view.running %}
+                <p class="text-center text-sm font-extrabold {{ view.myTurn ? 'text-sage-600' : 'text-warmgray-400' }}">
+                    {{ (view.myTurn ? 'battleships.your_turn' : 'battleships.opponent_turn')|trans }}
+                </p>
+            {% endif %}
+        </div>
+
         <div class="flex flex-wrap items-start justify-center gap-6">
-            <div class="text-center">
-                <p class="mb-2 text-xs font-extrabold uppercase tracking-wide text-warmgray-400">{{ 'battleships.your_fleet'|trans }}</p>
-                {% include 'components/board.html.twig' with {board: view.ownFleet} %}
-            </div>
-            <div class="text-center">
-                <p class="mb-2 text-xs font-extrabold uppercase tracking-wide text-warmgray-400">{{ 'battleships.enemy_waters'|trans }}</p>
-                {% include 'components/board.html.twig' with {board: view.targetGrid} %}
-            </div>
+            {% for side in [
+                {label: 'battleships.your_fleet', board: view.ownFleet, ships: view.ownShips, filled: 'bg-sage-500'},
+                {label: view.revealed ? 'battleships.enemy_revealed' : 'battleships.enemy_waters', board: view.targetGrid, ships: view.enemyShips, filled: 'bg-softblue-500'},
+            ] %}
+                <div class="text-center">
+                    <p class="mb-2 text-xs font-extrabold uppercase tracking-wide {{ loop.last and view.revealed ? 'text-sunny-700' : 'text-warmgray-400' }}">
+                        {{ side.label|trans }}
+                    </p>
+                    {% include 'components/board.html.twig' with {board: side.board} %}
+
+                    {# ---------- fleet status: which ships are still afloat ---------- #}
+                    <div class="mx-auto mt-2.5 flex max-w-xs flex-wrap items-end justify-center gap-2">
+                        {% for s in side.ships %}
+                            <span title="{{ ('battleships.shape.' ~ s.shape)|trans }}{{ s.sunk ? ' – ' ~ 'battleships.sunk'|trans }}"
+                                  class="relative grid place-items-center rounded-md p-1 {{ s.sunk ? 'bg-terracotta-50 opacity-70' : 'bg-white shadow-soft' }} {{ s.justSunk ? 'anim-sink' }}">
+                                {% include 'components/shape_preview.html.twig' with {
+                                    cells: s.cells,
+                                    square: 6,
+                                    filledClass: s.sunk ? 'bg-terracotta-300' : side.filled,
+                                } only %}
+                                {% if s.sunk %}
+                                    <span class="pointer-events-none absolute inset-0 grid place-items-center text-terracotta-700">
+                                        {% include 'icons/x.svg.twig' with {class: 'size-3.5'} only %}
+                                    </span>
+                                {% endif %}
+                            </span>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endfor %}
         </div>
     {% endif %}
 </div>

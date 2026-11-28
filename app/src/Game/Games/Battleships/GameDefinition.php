@@ -318,8 +318,11 @@ final readonly class GameDefinition extends AbstractGameDefinition
         $target = $fleet->get($x, $y);
         $player = $state->currentPlayer();
 
+        $shotNumber = ($state->data['lastShot']['n'] ?? 0) + 1;
+
         if (null === $target) {
             $shots->place($x, $y, new Token(ownerId: $playerId, outerColor: '#c9d3dc', variant: 'miss'));
+            $state->data['lastShot'] = ['n' => $shotNumber, 'by' => $playerId, 'x' => $x, 'y' => $y, 'result' => 'miss', 'ship' => null];
             $state->logGameEvent('log.battleships.miss', ['%player%' => $player->nickname]);
             $state->advanceTurn();
 
@@ -332,9 +335,18 @@ final readonly class GameDefinition extends AbstractGameDefinition
         $extraTurn = Options::fromState($state)->extraTurnOnHit;
         $state->logGameEvent($extraTurn ? 'log.battleships.hit_again' : 'log.battleships.hit', ['%player%' => $player->nickname]);
 
-        if ($this->rules->isSunk($fleet, $target->variant, $state->data['hits'][$opponent->id])) {
+        $sunk = $this->rules->isSunk($fleet, $target->variant, $state->data['hits'][$opponent->id]);
+        if ($sunk) {
             $state->logGameEvent('log.battleships.sunk', ['%player%' => $player->nickname]);
         }
+        $state->data['lastShot'] = [
+            'n' => $shotNumber,
+            'by' => $playerId,
+            'x' => $x,
+            'y' => $y,
+            'result' => $sunk ? 'sunk' : 'hit',
+            'ship' => $target->variant,
+        ];
 
         if (\count($state->data['hits'][$opponent->id]) >= $state->data['totalCells']) {
             $state->finish($playerId);

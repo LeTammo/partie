@@ -12,6 +12,14 @@ battleships.your_turn: 'Your turn – fire at the enemy waters!'
 battleships.opponent_turn: "Waiting for your opponent's shot…"
 battleships.your_fleet: 'Your fleet'
 battleships.enemy_waters: 'Enemy waters'
+battleships.enemy_revealed: 'Enemy fleet revealed'
+battleships.sunk: 'sunk'
+battleships.shot.mine.miss: 'Splash – you missed.'
+battleships.shot.mine.hit: 'Hit!'
+battleships.shot.mine.sunk: 'You sank their %ship%!'
+battleships.shot.theirs.miss: '%player% fired and missed.'
+battleships.shot.theirs.hit: '%player% hit your %ship%!'
+battleships.shot.theirs.sunk: '%player% sank your %ship%!'
 
 # --- Shape names (tray tooltips) ---
 battleships.shape.line2: '2-cell ship'

@@ -260,4 +260,79 @@ final class BattleshipsTest extends GameTestCase
         self::assertSame(GameStatus::Finished, $state->status);
         self::assertSame('p0', $state->winnerId);
     }
+
+    public function testLastShotRecordsMissHitAndSunk(): void
+    {
+        $state = $this->state(['shipsLine5' => 0, 'shipsLine4' => 0, 'shipsLine3' => 1, 'shipsLine2' => 0, 'extraTurnOnHit' => false]);
+        $this->game->applyMove($state, 'p0', ['action' => 'place', 'index' => 0, 'x' => 5, 'y' => 5, 'orientation' => 0]);
+        $this->game->applyMove($state, 'p1', ['action' => 'place', 'index' => 0, 'x' => 0, 'y' => 0, 'orientation' => 0]);
+
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 0, 'y' => 0]);
+        self::assertSame(['n' => 1, 'by' => 'p0', 'x' => 0, 'y' => 0, 'result' => 'hit', 'ship' => 's0'], $state->data['lastShot']);
+
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 9, 'y' => 9]);
+        self::assertSame('miss', $state->data['lastShot']['result']);
+        self::assertSame(2, $state->data['lastShot']['n']);
+
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 1, 'y' => 0]);
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 9, 'y' => 8]);
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 2, 'y' => 0]);
+        self::assertSame('sunk', $state->data['lastShot']['result']);
+    }
+
+    public function testOwnFleetShowsTheOpponentsMisses(): void
+    {
+        $state = $this->state(['shipsLine5' => 0, 'shipsLine4' => 0, 'shipsLine3' => 0, 'shipsLine2' => 1]);
+        $this->game->applyMove($state, 'p0', ['action' => 'place', 'index' => 0, 'x' => 0, 'y' => 0, 'orientation' => 0]);
+        $this->game->applyMove($state, 'p1', ['action' => 'place', 'index' => 0, 'x' => 0, 'y' => 0, 'orientation' => 0]);
+
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 9, 'y' => 9]);
+        $view = $this->game->buildView($state, 'p1');
+
+        $lastCell = $view['ownFleet']['cells'][99];
+        self::assertNotNull($lastCell['token'], 'the opponent\'s miss should be visible on the own fleet board');
+        self::assertStringContainsString('anim-splash', $lastCell['class']);
+        self::assertFalse($view['lastShot']['mine']);
+        self::assertSame('miss', $view['lastShot']['result']);
+    }
+
+    public function testSunkShipIsMarkedAndFinishedGameRevealsTheEnemyFleet(): void
+    {
+        $state = $this->state(['shipsLine5' => 0, 'shipsLine4' => 0, 'shipsLine3' => 0, 'shipsLine2' => 2]);
+        $this->game->applyMove($state, 'p0', ['action' => 'place', 'index' => 0, 'x' => 0, 'y' => 0, 'orientation' => 0]);
+        $this->game->applyMove($state, 'p0', ['action' => 'place', 'index' => 1, 'x' => 0, 'y' => 5, 'orientation' => 0]);
+        $this->game->applyMove($state, 'p1', ['action' => 'place', 'index' => 0, 'x' => 0, 'y' => 0, 'orientation' => 0]);
+        $this->game->applyMove($state, 'p1', ['action' => 'place', 'index' => 1, 'x' => 0, 'y' => 5, 'orientation' => 0]);
+
+        // p0 sinks p1's first ship, p1 shoots at nothing in between
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 0, 'y' => 0]);
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 9, 'y' => 9]);
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 1, 'y' => 0]);
+
+        $view = $this->game->buildView($state, 'p1');
+        self::assertSame('sunk', $view['lastShot']['result']);
+        self::assertSame('line2', $view['lastShot']['shape']);
+        self::assertTrue($view['ownShips'][0]['sunk']);
+        self::assertTrue($view['ownShips'][0]['justSunk']);
+        self::assertFalse($view['ownShips'][1]['sunk']);
+        self::assertStringContainsString('anim-sink', $view['ownFleet']['cells'][0]['class']);
+
+        // p1 wins by sinking both of p0's ships - p0 then sees p1's surviving ship
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 0, 'y' => 0]);
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 9, 'y' => 8]);
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 1, 'y' => 0]);
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 9, 'y' => 7]);
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 0, 'y' => 5]);
+        $this->game->applyMove($state, 'p0', ['action' => 'fire', 'x' => 9, 'y' => 6]);
+        $this->game->applyMove($state, 'p1', ['action' => 'fire', 'x' => 1, 'y' => 5]);
+        self::assertSame(GameStatus::Finished, $state->status);
+
+        $loserView = $this->game->buildView($state, 'p0');
+        self::assertTrue($loserView['revealed']);
+        $revealCell = $loserView['targetGrid']['cells'][50]; // (0, 5) - never shot by p0
+        self::assertStringContainsString('anim-reveal', $revealCell['class']);
+        self::assertNotNull($revealCell['token']);
+
+        self::assertFalse($this->game->buildView($state, 'p1')['revealed'], 'the winner already found every enemy cell');
+    }
 }
